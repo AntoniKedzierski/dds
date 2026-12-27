@@ -14,6 +14,11 @@
   #include <unistd.h>
 #endif
 
+#if defined(__APPLE__)
+  #include <cstdint>
+  #include <sys/sysctl.h>
+#endif
+
 #if defined(_WIN32) || defined(__CYGWIN__)
   #ifndef WIN32_LEAN_AND_MEAN
     #define WIN32_LEAN_AND_MEAN
@@ -232,11 +237,14 @@ void System::get_hardware(
   // the number of cores rather than free memory is almost certainly 
   // the limit for Macs which have  standardized hardware (whereas 
   // say a 32 core Linux server is hardly unusual).
-  FILE * fifo = popen("sysctl -n hw.memsize", "r");
-  fscanf(fifo, "%lld", &kilobytes_free);
-  fclose(fifo);
+  // Asked directly rather than through a sysctl process: iOS does not let an
+  // application start one.
+  uint64_t memory_bytes = 0;
+  size_t memory_bytes_size = sizeof(memory_bytes);
+  if (sysctlbyname("hw.memsize", &memory_bytes, &memory_bytes_size, nullptr, 0) != 0)
+    memory_bytes = 1024ULL * 1024 * 1024; // guess 1GB
 
-  kilobytes_free /= 1024;
+  kilobytes_free = memory_bytes / 1024;
   if (kilobytes_free > 500000)
   {
     kilobytes_free -= 500000;
